@@ -185,7 +185,8 @@ nav{flex-wrap:wrap;gap:12px}.links{flex-wrap:wrap}
 .rv.in{opacity:1;transform:none}
 .mem.rv{transition:opacity .6s ease,transform .25s ease,box-shadow .25s ease}
 .mem.rv.in:hover{transform:translateY(-4px)}
-.tabs[hidden]{display:none}
+.tabs[hidden],#f[hidden]{display:none}
+.sent #openJoin{display:none}
 .adlg input{display:block;margin-top:12px}
 .adlg .acts{margin-top:16px}
 .adlg .msg{margin-top:12px;min-height:1.2em}
@@ -205,7 +206,8 @@ nav{flex-wrap:wrap;gap:12px}.links{flex-wrap:wrap}
 
 <div id="join">
 <div class="glass done"><h2>Welcome<br>aboard.</h2><p>Thank you, <b id="dn"></b>. You’re on the crew now. Your member card is ready to save.</p><button type="button" class="btn" id="getCard" style="margin-top:28px">Member card <i>↓</i></button> <button type="button" class="ghost" id="editMe" style="margin:28px 0 0 8px">Edit my card</button></div>
-<form id="f" novalidate onsubmit="return false" class="stack">
+<div class="rv glass cta" id="openJoin"><p class="note">Want to be part of the crew? Open the form, sign in with Google or email, and get your member card.</p><button type="button" class="btn" id="joinBtn">Join member here <i>↓</i></button></div>
+<form id="f" novalidate onsubmit="return false" class="stack" hidden>
 
 <section class="rv glass sect top"><h3>Basic info</h3><div class="g2">
 <div class="full" data-f="name"><label class="l" for="name">Name</label>
@@ -372,6 +374,10 @@ function soc(){const u=$("#user").value.replace(/^@/,"").replace(/[^\w.]/g,"");$
 document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{S.plat=b.dataset.p;document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));soc();});
 $("#user").oninput=soc;
 
+// ---- open / close the join form ----
+function openForm(focus){$("#f").hidden=false;$("#openJoin").hidden=true;if(focus){$("#f").scrollIntoView({behavior:"smooth",block:"start"});setTimeout(()=>$("#name").focus({preventScroll:true}),600);}}
+function closeForm(){$("#f").hidden=true;$("#openJoin").hidden=false;}
+$("#joinBtn").onclick=()=>openForm(true);
 // ---- form <-> data ----
 function collect(){
   const u=$("#user").value,og=S.game&&S.game.startsWith("Other");
@@ -406,7 +412,7 @@ function fillForm(m){
 // draft survives the Google redirect
 const DK="snpdrnk_draft";
 function stashDraft(){try{const d=collect();if(d.name||d.username||d.quote||d.why||d.game||d.interests.length)sessionStorage.setItem(DK,JSON.stringify(d));}catch(_){}}
-function restoreDraft(){try{const d=JSON.parse(sessionStorage.getItem(DK)||"null");sessionStorage.removeItem(DK);if(d)fillForm(d);}catch(_){}}
+function restoreDraft(){try{const d=JSON.parse(sessionStorage.getItem(DK)||"null");sessionStorage.removeItem(DK);if(d){fillForm(d);openForm(false);}}catch(_){}}
 
 // ---- state ----
 let sb=null,BK="pending",DB=null,MEMBERS=[],lastFocus=null,AUTH=null,MYID=null,ME=null,LAST=null,EDIT=null,KEEP=null;
@@ -552,33 +558,34 @@ $("#getCard").onclick=()=>{if(LAST)showCard(LAST);};
 const mapRow=r=>({id:r.id,no:r.no,name:r.name,username:r.username,country:r.country,cc:r.cc,game:r.game,interests:r.interests||[],quote:r.quote,why:r.why,pic:r.pic,social:r.social,createdAt:Date.parse(r.created_at)||Date.now()});
 function offline(t){DB=null;$("#crewState").textContent=t||"";renderCrew();}
 let RT=null,rtT=0,curId;
-async function loadCrew(){if(!sb||!AUTH)return;
-  const {data,error}=await sb.from("members").select("*").order("created_at",{ascending:true});
+const PUB="id,no,name,username,country,cc,game,interests,quote,pic,social,created_at";
+async function loadCrew(){if(!sb)return;
+  const {data,error}=await sb.from("members").select(AUTH?"*":PUB).order("created_at",{ascending:true});
   if(error){console.error("crew load:",error);$("#crewState").textContent="Couldn’t load the crew list ("+(error.message||error.code)+").";return;}
-  MEMBERS=data.map(mapRow);const me=MEMBERS.find(x=>x.id===MYID);if(me){ME=me;LAST=me;}renderCrew();updateNav();}
+  MEMBERS=data.map(mapRow);const me=MEMBERS.find(x=>x.id===MYID);if(me&&AUTH){ME=me;LAST=me;}renderCrew();updateNav();}
 function startRealtime(){if(RT||!sb)return;try{RT=sb.channel("members-live").on("postgres_changes",{event:"*",schema:"public",table:"members"},()=>{clearTimeout(rtT);rtT=setTimeout(loadCrew,400);}).subscribe();}catch(_){}}
 function showMine(){if(!ME)return;$("#dn").textContent=cap(ME.name);if(!EDIT)$("#join").classList.add("sent");$("#crew").hidden=false;}
 async function onSession(session){
   const u=session&&session.user,id=u?u.id:null;
   if(id===curId)return;curId=id;
-  if(!u){AUTH=null;MYID=null;ME=null;LAST=null;EDIT=null;KEEP=null;MEMBERS=[];
-    $("#crew").hidden=true;$("#join").classList.remove("sent");$("#cancelEdit").hidden=true;$("#submit").firstChild.textContent="Submit ";
-    if(RT&&sb){try{sb.removeChannel(RT);}catch(_){}RT=null;}
-    updateNav();refreshAuth();return;}
+  if(!u){AUTH=null;MYID=null;ME=null;LAST=null;EDIT=null;KEEP=null;
+    $("#join").classList.remove("sent");closeForm();$("#cancelEdit").hidden=true;$("#submit").firstChild.textContent="Submit ";
+    updateNav();refreshAuth();loadCrew();return;}
   AUTH={id,name:cap((u.user_metadata&&(u.user_metadata.full_name||u.user_metadata.name))||(u.email||"").split("@")[0]),email:u.email||null};MYID=id;
   try{const {data}=await sb.from("members").select("*").eq("id",id).maybeSingle();ME=data?mapRow(data):null;}catch(_){ME=null;}
   LAST=ME;
-  if(ME){showMine();renderCrew();loadCrew();startRealtime();}
+  if(ME)showMine();
+  loadCrew();
   updateNav();refreshAuth();
 }
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sb&&AUTH&&ME)loadCrew();});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sb)loadCrew();});
 const initP=(async()=>{
   if(!CFG){BK="off";offline("Backend not connected — sign-ups are kept on this device only.");return;}
   try{
     const {createClient}=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm");
     sb=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);DB=sb;BK="on";
     sb.auth.onAuthStateChange((_e,session)=>{setTimeout(()=>onSession(session),0);});
-    const {data}=await sb.auth.getSession();await onSession(data.session);
+    const {data}=await sb.auth.getSession();await onSession(data.session);startRealtime();
   }catch(e){BK="off";offline("Couldn’t reach the server. Reload the page to try again.");}
 })();
 
@@ -622,7 +629,7 @@ async function finish(data){
 function startEdit(m){
   m=m||ME||LAST;if(!m)return;
   if(isOn($("#cov")))closeC();if(isOn($("#ov")))closeM();
-  fillForm(m);EDIT=m;KEEP=m.pic;$("#join").classList.remove("sent");
+  fillForm(m);EDIT=m;KEEP=m.pic;$("#join").classList.remove("sent");openForm(false);
   const pv=$("#prev");pv.textContent="";if(okPic(m.pic)){const i=new Image();i.src=m.pic;i.alt="Current profile picture";pv.appendChild(i);}else pv.textContent="No image";
   $("#submit").firstChild.textContent="Save changes ";$("#cancelEdit").hidden=false;
   $("#join").scrollIntoView({behavior:"smooth",block:"start"});
@@ -640,7 +647,7 @@ async function signOut(){try{if(sb)await sb.auth.signOut();}catch(_){}curId=unde
 function openAuth(t){lastFA=document.activeElement;renderAuth(t||"in");openOv($("#aov"));$("#adlg").focus();}
 function closeAuth(){closeOv($("#aov"));if(lastFA&&lastFA.focus)lastFA.focus();}
 const refreshAuth=()=>{if(isOn($("#aov"))&&!$("#aBody").querySelector("input:focus"))renderAuth(aTab);};
-function goForm(){closeAuth();setTimeout(()=>$("#join").scrollIntoView({behavior:"smooth",block:"start"}),180);setTimeout(()=>$("#name").focus({preventScroll:true}),700);}
+function goForm(){closeAuth();openForm(false);setTimeout(()=>$("#join").scrollIntoView({behavior:"smooth",block:"start"}),180);setTimeout(()=>$("#name").focus({preventScroll:true}),700);}
 const authMsg=e=>{const m=String(e&&e.message||e||"");
   if(/invalid login/i.test(m))return"Wrong email or password.";
   if(/not confirmed/i.test(m))return"Please confirm your email first — check your inbox.";
@@ -695,6 +702,7 @@ document.addEventListener("keydown",e=>{if(!isOn($("#aov")))return;
 
 document.documentElement.style.setProperty("--passbg",'url("'+BG+'")');
 document.querySelectorAll(".stampimg").forEach(i=>{i.src=STAMP;});
+$("#crew").hidden=false;
 restoreDraft();
 renderCrew();
 
