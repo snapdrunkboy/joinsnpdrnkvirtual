@@ -186,6 +186,20 @@ nav{flex-wrap:wrap;gap:12px}.links{flex-wrap:wrap}
 .mem.rv{transition:opacity .6s ease,transform .25s ease,box-shadow .25s ease}
 .mem.rv.in:hover{transform:translateY(-4px)}
 .tabs[hidden],#f[hidden]{display:none}
+.holder{max-width:400px;margin:0 auto;padding:32px 24px 28px;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.sent .holder{display:flex}
+.holder .tag{font:400 11px "Space Mono",monospace;letter-spacing:.16em;color:var(--mut);margin-bottom:14px}
+.holder .av{width:104px;height:104px;margin-bottom:10px}
+.holder .hn{font:900 28px/1.05 Archivo,Arial,sans-serif;letter-spacing:-.03em;overflow-wrap:anywhere}
+.holder .hno{font:700 13px "Space Mono",monospace;letter-spacing:.04em}
+.holder .hq{margin:10px 0 0;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.holder .acts{justify-content:center;margin-top:20px}
+.crew .cg{grid-template-columns:repeat(5,minmax(0,1fr));gap:14px;max-width:760px;margin:0 auto}
+.crew .mem{padding:18px 8px 14px;gap:4px;border-radius:18px}
+.crew .av{width:68px;height:68px;margin-bottom:8px;font-size:24px}
+.crew .mn{font-size:13px}
+.crew .ms{font-size:9px;letter-spacing:.06em}
+@media (max-width:640px){.crew .cg{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
 .sent #openJoin{display:none}
 .adlg input{display:block;margin-top:12px}
 .adlg .acts{margin-top:16px}
@@ -205,7 +219,7 @@ nav{flex-wrap:wrap;gap:12px}.links{flex-wrap:wrap}
 <div class="layout">
 
 <div id="join">
-<div class="glass done"><h2>Welcome<br>aboard.</h2><p>Thank you, <b id="dn"></b>. You’re on the crew now. Your member card is ready to save.</p><button type="button" class="btn" id="getCard" style="margin-top:28px">Member card <i>↓</i></button> <button type="button" class="ghost" id="editMe" style="margin:28px 0 0 8px">Edit my card</button></div>
+<div class="glass done holder" id="holder"><div class="tag">YOUR MEMBER CARD</div><div class="av" id="hAv"></div><div class="hn" id="dn"></div><div class="ms" id="hMeta"></div><div class="hno" id="hNo"></div><p class="hq" id="hQuote"></p><div class="acts"><button type="button" class="btn" id="viewCard">View card <i>↗</i></button><button type="button" class="ghost" id="getCard">Story card</button><button type="button" class="ghost" id="editMe">Edit my card</button></div></div>
 <div class="rv glass cta" id="openJoin"><p class="note">Want to be part of the crew? Open the form, sign in with Google or email, and get your member card.</p><button type="button" class="btn" id="joinBtn">Join member here <i>↓</i></button></div>
 <form id="f" novalidate onsubmit="return false" class="stack" hidden>
 
@@ -238,6 +252,8 @@ nav{flex-wrap:wrap;gap:12px}.links{flex-wrap:wrap}
 <div class="full" data-f="pic"><div class="l">Profile pic</div>
 <label class="drop" id="drop"><div class="prev" id="prev">No image</div>
 <div><b>Upload your image</b><p class="note">Click or drag a file here. JPG / PNG / WEBP, max 5 MB.</p>
+<p class="note"><b>Recommended size:</b> 320 px wide × 440 px tall.</p>
+<p class="note"><b>UPLOAD YOUR AVATAR PICTURE, NOT REAL PIC OR TRASH PIC.</b></p>
 <p class="note"><b>Prefer no background</b> — transparent PNG / character cutout, like the photos on our homepage.</p></div>
 <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden></label>
 <div class="err" id="picE">Upload your profile picture (max 5 MB).</div></div>
@@ -358,7 +374,7 @@ file.onchange=()=>setFile(file.files[0]);
 drop.addEventListener("drop",e=>setFile(e.dataTransfer.files[0]));
 ["dragover","drop"].forEach(n=>window.addEventListener(n,e=>e.preventDefault()));
 function toData(f){return new Promise((res,rej)=>{const im=new Image(),u=URL.createObjectURL(f);
-  im.onload=()=>{let max=360,out="";for(let k=0;k<4;k++){const r=Math.min(1,max/Math.max(im.width,im.height));
+  im.onload=()=>{let max=440,out="";for(let k=0;k<4;k++){const r=Math.min(1,max/Math.max(im.width,im.height));
     const c=document.createElement("canvas");c.width=Math.max(1,Math.round(im.width*r));c.height=Math.max(1,Math.round(im.height*r));
     c.getContext("2d").drawImage(im,0,0,c.width,c.height);out=c.toDataURL("image/webp",.85);if(out.length<150000)break;max=Math.round(max*.7);}
     URL.revokeObjectURL(u);out.length>380000||!okPic(out)?rej(new Error("img")):res(out);};
@@ -553,6 +569,7 @@ $("#cSave").onclick=async()=>{
   catch(e){msg.textContent="Couldn’t save automatically. Press and hold the image to save it.";}
 };
 $("#getCard").onclick=()=>{if(LAST)showCard(LAST);};
+$("#viewCard").onclick=()=>{if(LAST)openM(LAST);};
 
 // ---- backend (Supabase) ----
 const mapRow=r=>({id:r.id,no:r.no,name:r.name,username:r.username,country:r.country,cc:r.cc,game:r.game,interests:r.interests||[],quote:r.quote,why:r.why,pic:r.pic,social:r.social,createdAt:Date.parse(r.created_at)||Date.now()});
@@ -562,9 +579,10 @@ const PUB="id,no,name,username,country,cc,game,interests,quote,pic,social,create
 async function loadCrew(){if(!sb)return;
   const {data,error}=await sb.from("members").select(AUTH?"*":PUB).order("created_at",{ascending:true});
   if(error){console.error("crew load:",error);$("#crewState").textContent="Couldn’t load the crew list ("+(error.message||error.code)+").";return;}
-  MEMBERS=data.map(mapRow);const me=MEMBERS.find(x=>x.id===MYID);if(me&&AUTH){ME=me;LAST=me;}renderCrew();updateNav();}
+  MEMBERS=data.map(mapRow);const me=MEMBERS.find(x=>x.id===MYID);if(me&&AUTH){ME=me;LAST=me;fillHolder(me);}renderCrew();updateNav();}
 function startRealtime(){if(RT||!sb)return;try{RT=sb.channel("members-live").on("postgres_changes",{event:"*",schema:"public",table:"members"},()=>{clearTimeout(rtT);rtT=setTimeout(loadCrew,400);}).subscribe();}catch(_){}}
-function showMine(){if(!ME)return;$("#dn").textContent=cap(ME.name);if(!EDIT)$("#join").classList.add("sent");$("#crew").hidden=false;}
+function fillHolder(m){if(!m)return;avatar($("#hAv"),m);$("#dn").textContent=cap(m.name);$("#hMeta").textContent=(m.game||"")+" / "+(m.country||"");$("#hNo").textContent=memNo(m);$("#hQuote").textContent=m.quote?"“"+m.quote+"”":"";}
+function showMine(){if(!ME)return;fillHolder(ME);if(!EDIT)$("#join").classList.add("sent");$("#crew").hidden=false;}
 async function onSession(session){
   const u=session&&session.user,id=u?u.id:null;
   if(id===curId)return;curId=id;
@@ -620,7 +638,7 @@ async function finish(data){
     MYID=m.id;ME=m;LAST=m;EDIT=null;KEEP=null;
     $("#submit").firstChild.textContent="Submit ";$("#cancelEdit").hidden=true;
     $("#crew").hidden=false;renderCrew();updateNav();if(sb){startRealtime();loadCrew();}
-    $("#dn").textContent=cap(m.name);$("#join").classList.add("sent");showCard(m);
+    fillHolder(m);$("#join").classList.add("sent");showCard(m);
   }catch(e){
     msg.textContent=e&&e.message==="img"?"We couldn’t process your image. Try another file.":"We couldn’t save your card"+(e&&e.message?" ("+e.message+")":"")+". Please try again.";
   }
