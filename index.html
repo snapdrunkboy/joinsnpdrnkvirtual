@@ -554,7 +554,7 @@ function offline(t){DB=null;$("#crewState").textContent=t||"";renderCrew();}
 let RT=null,rtT=0,curId;
 async function loadCrew(){if(!sb||!AUTH)return;
   const {data,error}=await sb.from("members").select("*").order("created_at",{ascending:true});
-  if(error){$("#crewState").textContent="Couldn’t load the crew list.";return;}
+  if(error){console.error("crew load:",error);$("#crewState").textContent="Couldn’t load the crew list ("+(error.message||error.code)+").";return;}
   MEMBERS=data.map(mapRow);const me=MEMBERS.find(x=>x.id===MYID);if(me){ME=me;LAST=me;}renderCrew();updateNav();}
 function startRealtime(){if(RT||!sb)return;try{RT=sb.channel("members-live").on("postgres_changes",{event:"*",schema:"public",table:"members"},()=>{clearTimeout(rtT);rtT=setTimeout(loadCrew,400);}).subscribe();}catch(_){}}
 function showMine(){if(!ME)return;$("#dn").textContent=cap(ME.name);if(!EDIT)$("#join").classList.add("sent");$("#crew").hidden=false;}
@@ -571,6 +571,7 @@ async function onSession(session){
   if(ME){showMine();renderCrew();loadCrew();startRealtime();}
   updateNav();refreshAuth();
 }
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&sb&&AUTH&&ME)loadCrew();});
 const initP=(async()=>{
   if(!CFG){BK="off";offline("Backend not connected — sign-ups are kept on this device only.");return;}
   try{
@@ -611,7 +612,7 @@ async function finish(data){
     const i=MEMBERS.findIndex(x=>x.id===m.id);if(i>=0)MEMBERS[i]=m;else MEMBERS.push(m);
     MYID=m.id;ME=m;LAST=m;EDIT=null;KEEP=null;
     $("#submit").firstChild.textContent="Submit ";$("#cancelEdit").hidden=true;
-    $("#crew").hidden=false;renderCrew();updateNav();if(sb)startRealtime();
+    $("#crew").hidden=false;renderCrew();updateNav();if(sb){startRealtime();loadCrew();}
     $("#dn").textContent=cap(m.name);$("#join").classList.add("sent");showCard(m);
   }catch(e){
     msg.textContent=e&&e.message==="img"?"We couldn’t process your image. Try another file.":"We couldn’t save your card"+(e&&e.message?" ("+e.message+")":"")+". Please try again.";
